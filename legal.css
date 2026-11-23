@@ -1,4 +1,4 @@
-/* Stilul comun pentru paginile legale (confidențialitate, termeni, regulament) — aceeași paletă ca oferta */
+/* Stilul comun pentru paginile legale (confidențialitate, termeni) — aceeași paletă ca oferta */
 :root{--bg:#efe4cf;--bg2:#f8f0e1;--surface:#fcf8f0;--ink:#3a1530;--muted:#6a4e5e;--line:rgba(150,112,58,.28);--plum:#5c2350;--gold:#9c7638;color-scheme:light}
 *{box-sizing:border-box}
 html{scroll-behavior:smooth}
