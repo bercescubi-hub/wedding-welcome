@@ -98,6 +98,9 @@ function handle_(d) {
   if (d.action === 'accountDel') return accountDel_(d.id);
   if (d.action === 'deleteLead') return deleteLead_(d.id);
   if (d.action === 'lightsSetup') return lightsSetup_(d);
+  if (d.action === 'waInfo') return Object.assign({ ok: true }, waInfo_());
+  if (d.action === 'waSetup') return waSetup_(d);
+  if (d.action === 'waTest') return waTest_();
   if (d.action === 'uploadFile') return uploadFile_(d);
   if (d.action === 'fileDel') return fileDel_(d.id);
   return { ok: false, error: 'Acțiune necunoscută' };
@@ -242,6 +245,7 @@ function submit(data) {
   let ack = false;
   try { ack = autoAck_(row); } catch (e) { console.error('Emailul automat nu a plecat: ' + e); }
   try { notifyNew_(row); } catch (e) { console.error('Notificarea pentru cererea nouă nu a plecat: ' + e); }
+  try { notifyWa_(row, getSettings() || {}); } catch (e) { console.error('Notificarea pe WhatsApp nu a plecat: ' + e); }
   return { ok: true, id: row.id, ack: ack };
 }
 /* Emailul automat „am primit cererea”: șablonul îl pregătește aplicația (setări → autoAck); aici completăm datele clientului. */
@@ -260,6 +264,47 @@ function autoAck_(row) {
     template: (a.name || 'Confirmare primire') + ' (automat)', id: row.id, attachments: a.attachments || [] });
   return !!(r && r.ok);
 }
+/* ---------------- notificare pe WhatsApp (CallMeBot) ----------------
+   Numerele și cheile stau doar în Script Properties, nu în cod și nu în Sheet. Mesajul nu conține date personale ale clientului. */
+function waCfg_() { try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('waNotify') || '[]') || []; } catch (e) { return []; } }
+function waPhone_(p) { let d = String(p || '').replace(/[^\d+]/g, ''); if (/^0\d{9}$/.test(d)) d = '+40' + d.slice(1); else if (/^40\d{9}$/.test(d)) d = '+' + d; else if (/^00/.test(d)) d = '+' + d.slice(2); return /^\+\d{8,15}$/.test(d) ? d : ''; }
+function waInfo_() { return { phones: waCfg_().map(x => x.phone) }; }
+function waSetup_(d) {
+  const old = waCfg_(), out = [];
+  for (const x of (d.list || [])) {
+    const phone = waPhone_(x.phone); if (!phone) return { ok: false, error: 'Numărul „' + String(x.phone || '') + '” nu e valid. Scrie-l ca 07xx xxx xxx sau +40 7xx xxx xxx.' };
+    const key = String(x.key || '').trim() || ((old.find(o => o.phone === phone) || {}).key || '');
+    if (!/^\d{4,12}$/.test(key)) return { ok: false, error: 'Pentru ' + phone + ' lipsește cheia (APIKEY) primită de la CallMeBot pe WhatsApp.' };
+    if (!out.some(o => o.phone === phone)) out.push({ phone: phone, key: key });
+  }
+  PropertiesService.getScriptProperties().setProperty('waNotify', JSON.stringify(out.slice(0, 5)));
+  return Object.assign({ ok: true }, waInfo_());
+}
+function waSend_(text) {
+  return waCfg_().map(x => {
+    try {
+      const r = UrlFetchApp.fetch('https://api.callmebot.com/whatsapp.php?phone=' + encodeURIComponent(x.phone) + '&text=' + encodeURIComponent(text) + '&apikey=' + encodeURIComponent(x.key), { muteHttpExceptions: true });
+      const body = r.getContentText().replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+      return { phone: x.phone, ok: r.getResponseCode() === 200 && !/error|invalid|not (activated|registered)/i.test(body), info: body.slice(0, 160) };
+    } catch (e) { return { phone: x.phone, ok: false, info: String(e).slice(0, 160) }; }
+  });
+}
+function waTest_() {
+  if (!waCfg_().length) return { ok: false, error: 'Nu e salvat niciun număr pentru WhatsApp.' };
+  const res = waSend_('✅ WE WELCOME: notificările pentru cererile noi sunt pornite.');
+  const bad = res.filter(r => !r.ok);
+  return bad.length ? { ok: false, results: res, error: bad.map(r => r.phone + ': ' + (r.info || 'fără răspuns')).join(' · ') } : { ok: true, results: res };
+}
+function notifyWa_(row, s) {
+  if (!waCfg_().length) return false;
+  const m = String(row.eventDate || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+  const day = m ? (+m[3]) + ' ' + LUNI_[+m[2] - 1] + ' ' + m[1] : 'dată necompletată';
+  const pk = ((s.packages || []).find(p => p.id === row.package || p.name === row.package) || {}).name || row.package || '';
+  const what = [row.eventType, pk + (String(row.album) === 'da' ? ' + album' : ''), row.county].filter(x => String(x || '').trim()).join(' · ');
+  waSend_('🔔 WE WELCOME: cerere nouă pentru ' + day + (what ? ' (' + what + ')' : '') + '. Detalii în aplicație: https://wewelcome.ro/app.html');
+  return true;
+}
+
 /* Notificare pentru echipă la fiecare cerere nouă: un email scurt către adresele din aplicație
    (Șabloane → Expeditor și avans → „Anunță cererile noi la”). Pe telefon apare ca notificare din aplicația Gmail. */
 function notifyNew_(row) {

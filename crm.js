@@ -734,6 +734,13 @@
         <div class="row2"><div class="field"><label>Emailul din care pleacă mesajele</label><input class="inp" type="email" data-s="email.fromEmail" value="${esc(S.email.fromEmail)}"></div>
           <div class="field"><label>Numele afișat</label><input class="inp" data-s="email.fromName" value="${esc(S.email.fromName)}"></div></div>
         <div class="field"><label>Anunță cererile noi la</label><input class="inp" data-s="email.notify" value="${esc(S.email.notify || '')}" placeholder="ex. wewelcome.business@gmail.com, maria@exemplu.ro"><p class="hint">La fiecare cerere nouă de pe site primiți un email „🔔 Cerere nouă” cu toate detaliile. Puneți adresele separate prin virgulă și activați notificările în aplicația Gmail de pe telefon. Funcționează după ce scriptul Google e actualizat.</p></div>
+      </section>
+      <section class="panel" id="waPanel"><h2>Notificare pe WhatsApp</h2>
+        <p class="hint">La fiecare cerere nouă primiți pe WhatsApp un mesaj scurt, fără datele clientului: „🔔 cerere nouă pentru 12 iunie 2027 (Nuntă · Celebrate). Detalii în aplicație”. Pentru fiecare telefon, o singură dată: 1) salvați în agendă numărul botului CallMeBot de pe <a href="https://www.callmebot.com/blog/free-api-whatsapp-messages/" target="_blank" rel="noopener">pagina lor oficială</a>; 2) îi trimiteți pe WhatsApp mesajul <b>I allow callmebot to send me messages</b>; 3) primiți înapoi „Your APIKEY is …” și treceți aici numărul și cheia.</p>
+        ${WA.err ? `<p class="hint err-msg">${esc(WA.err)}</p>` : ''}
+        <div id="waRows">${waRows()}</div>
+        <div class="btns"><button type="button" class="btn small" data-act="wa-add">+ Adaugă un telefon</button><button type="button" class="btn primary small" data-act="wa-save">Salvează</button><button type="button" class="btn small" data-act="wa-test" ${WA.phones && WA.phones.length ? '' : 'disabled'}>Trimite un test</button></div>
+        <p class="hint" id="waMsg" aria-live="polite">${WA.msg || ''}</p>
         <p class="hint">Emailurile pleacă din contul Google care a publicat scriptul${C.account ? ` (<b>${esc(C.account)}</b>)` : ''}. O altă adresă merge doar dacă e adăugată în acel Gmail la „Trimite mesaje ca”. Gmail permite cam 100 de emailuri pe zi din script.</p>
         ${C.account && S.email.fromEmail && C.account.toLowerCase() !== S.email.fromEmail.toLowerCase() ? `<p class="hint warn-msg">Atenție: scriptul rulează pe ${esc(C.account)}, dar expeditorul ales e ${esc(S.email.fromEmail)}.</p>` : ''}
         <div class="row3">${[['pricing.advancePct', 'Avans la reconfirmare', S.pricing.advancePct, '% din total'], ['pricing.payDays', 'Termen de plată a avansului', S.pricing.payDays, 'zile de la email']].map(([pa, la, v, su]) => `<div class="field"><label>${la}</label><div class="suf"><input class="inp" data-s="${pa}" data-num="1" inputmode="decimal" value="${esc(v)}"><span>${su}</span></div></div>`).join('')}</div>
@@ -906,6 +913,18 @@
     'crm-del-no'() { L._del = false; renderLead(); },
     'crm-del-yes'() { deleteLead(); },
     'crm-acc-save'(el) { saveAccount(el.dataset.id); },
+    'wa-add'() { WA.rows = (WA.rows || []).concat([{ phone: '', key: '' }]); const r = document.getElementById('waRows'); if (r) r.innerHTML = waRows(); },
+    async 'wa-save'() {
+      const m = document.getElementById('waMsg'); m.className = 'hint'; m.textContent = 'Se salvează…';
+      const list = (WA.rows || []).filter(x => String(x.phone).trim());
+      try { const d = await api('POST', { action: 'waSetup', list }); WA.phones = d.phones || []; WA.rows = WA.phones.map(p => ({ phone: p, key: '' })); if (!WA.rows.length) WA.rows = [{ phone: '', key: '' }]; WA.msg = '<span class="ok-msg">Salvat. Apasă „Trimite un test”.</span>'; WA.err = ''; rerender(); }
+      catch (e) { m.className = 'hint err-msg'; m.textContent = /necunoscut/i.test(e.message) ? 'Scriptul Google e o versiune veche: actualizează-l (Code.gs).' : e.message; }
+    },
+    async 'wa-test'() {
+      const m = document.getElementById('waMsg'); m.className = 'hint'; m.textContent = 'Se trimite…';
+      try { const d = await api('POST', { action: 'waTest' }); m.className = 'hint ok-msg'; m.textContent = 'Trimis. Ar trebui să primiți mesajul pe WhatsApp în câteva secunde.'; }
+      catch (e) { m.className = 'hint err-msg'; m.textContent = 'Nu a mers: ' + e.message; }
+    },
     'lt-toggle'() { if (LT.on) lightsStop(); else lightsStart(); },
     async 'lt-save'() {
       const host = $('#lt-host').value.trim(), deviceId = $('#lt-id').value.trim(), authKey = $('#lt-key').value.trim();
@@ -1018,6 +1037,7 @@
       const o = P.parseExtras(L.extras); if (t.checked) o[t.dataset.x] = o[t.dataset.x] != null ? o[t.dataset.x] : null; else delete o[t.dataset.x];
       L.extras = P.joinExtras(o); const xb = $('#extrasBox'); if (xb) xb.innerHTML = extrasRows(); const b = $('#calcBox'); if (b) b.innerHTML = breakdown(); return;
     }
+    if (t.dataset.wa !== undefined) { const r = (WA.rows || [])[+t.dataset.i]; if (r) r[t.dataset.wa] = t.value; return; }
     if (t.dataset.xp !== undefined && L) {
       const o = P.parseExtras(L.extras), v = String(t.value).replace(/[^\d.,]/g, '').replace(',', '.');
       o[t.dataset.xp] = v === '' ? null : Math.round(+v || 0); L.extras = P.joinExtras(o);
@@ -1072,6 +1092,20 @@
   /* ---------- Cheamă invitații: beculețele clipesc prin priza smart Shelly ----------
      Cât e pornit: la fiecare 2 s cerem „aprinde 1 secundă”; priza se stinge singură după o secundă.
      Dacă telefonul se blochează sau pierde netul, beculețele rămân stinse (nu rămân aprinse din greșeală). */
+  /* WhatsApp: numerele salvate în script (cheile nu se mai afișează după salvare) */
+  const WA = { phones: null, rows: null, msg: '', err: '' };
+  async function waLoad() {
+    if (!configured() || !isAdmin()) return;
+    try { const d = await api('POST', { action: 'waInfo' }); WA.phones = d.phones || []; WA.err = ''; }
+    catch (e) { WA.phones = []; WA.err = /necunoscut/i.test(e.message) ? 'Scriptul Google e o versiune veche: actualizează-l (Code.gs) ca să poți porni notificările pe WhatsApp.' : e.message; }
+    WA.rows = WA.phones.length ? WA.phones.map(p => ({ phone: p, key: '' })) : [{ phone: '', key: '' }];
+    const r = document.getElementById('waRows'); if (r) { const p = document.getElementById('waPanel'); if (p) rerender(); }
+  }
+  function waRows() {
+    if (WA.phones === null) { waLoad(); return '<p class="hint">Se încarcă…</p>'; }
+    return (WA.rows || []).map((x, i) => `<div class="row2 waRow"><div class="field"><label>Telefon</label><input class="inp" data-wa="phone" data-i="${i}" inputmode="tel" value="${esc(x.phone)}" placeholder="07xx xxx xxx"></div>
+      <div class="field"><label>Cheia (APIKEY) de la CallMeBot</label><input class="inp" data-wa="key" data-i="${i}" inputmode="numeric" value="${esc(x.key)}" placeholder="${WA.phones.includes(x.phone) && x.phone ? 'salvată · lasă gol ca s-o păstrezi' : 'ex. 1234567'}"></div></div>`).join('');
+  }
   const LT = { on: false, timer: null, err: '', info: null, busy: false, sent: 0, since: 0, lock: null, setupMsg: '' };
   async function lightsLoad() {
     if (!configured()) return;
