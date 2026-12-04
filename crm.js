@@ -733,6 +733,7 @@
       <section class="panel"><h2>Expeditor și avans</h2>
         <div class="row2"><div class="field"><label>Emailul din care pleacă mesajele</label><input class="inp" type="email" data-s="email.fromEmail" value="${esc(S.email.fromEmail)}"></div>
           <div class="field"><label>Numele afișat</label><input class="inp" data-s="email.fromName" value="${esc(S.email.fromName)}"></div></div>
+        <div class="field"><label>Anunță cererile noi la</label><input class="inp" data-s="email.notify" value="${esc(S.email.notify || '')}" placeholder="ex. wewelcome.business@gmail.com, maria@exemplu.ro"><p class="hint">La fiecare cerere nouă de pe site primiți un email „🔔 Cerere nouă” cu toate detaliile. Puneți adresele separate prin virgulă și activați notificările în aplicația Gmail de pe telefon. Funcționează după ce scriptul Google e actualizat.</p></div>
         <p class="hint">Emailurile pleacă din contul Google care a publicat scriptul${C.account ? ` (<b>${esc(C.account)}</b>)` : ''}. O altă adresă merge doar dacă e adăugată în acel Gmail la „Trimite mesaje ca”. Gmail permite cam 100 de emailuri pe zi din script.</p>
         ${C.account && S.email.fromEmail && C.account.toLowerCase() !== S.email.fromEmail.toLowerCase() ? `<p class="hint warn-msg">Atenție: scriptul rulează pe ${esc(C.account)}, dar expeditorul ales e ${esc(S.email.fromEmail)}.</p>` : ''}
         <div class="row3">${[['pricing.advancePct', 'Avans la reconfirmare', S.pricing.advancePct, '% din total'], ['pricing.payDays', 'Termen de plată a avansului', S.pricing.payDays, 'zile de la email']].map(([pa, la, v, su]) => `<div class="field"><label>${la}</label><div class="suf"><input class="inp" data-s="${pa}" data-num="1" inputmode="decimal" value="${esc(v)}"><span>${su}</span></div></div>`).join('')}</div>
@@ -816,6 +817,8 @@
     if (S.email && S.email.fromName === 'Wedding Welcome') { S.email.fromName = 'WE WELCOME'; changed = true; }
     if (/^Oferta (Wedding Welcome|WE WELCOME) pentru \{data_eveniment\}$/.test(t.subject)) { t.subject = 'Propunerea noastră pentru evenimentul tău 🎉'; changed = true; }
     if ((t.body.includes('Pachet: {pret_pachet} lei') && t.body.includes('Vă mulțumim pentru interesul arătat')) || t.body === P.OFFER_BODY_V2 || t.body === P.OFFER_BODY_V3 || t.body === P.OFFER_BODY_V4 || t.body === P.OFFER_BODY_V5) { t.body = P.OFFER_BODY; changed = true; }
+    // notificarea pentru cererile noi: salvăm o dată setările, ca scriptul să găsească adresa implicită (4 dec.)
+    if (!(S.migr && S.migr.notify1204)) { if (S.email && S.email.notify == null) S.email.notify = P.DEFAULT_SETTINGS.email.notify; S.migr = Object.assign({}, S.migr, { notify1204: true }); changed = true; }
     // totalul (pachet + album + extra) după serviciile extra, o singură dată (15 nov.)
     if (!(S.migr && S.migr.total1115)) { if (!t.body.includes('{total_oferta}')) t.body = t.body.includes('{servicii_extra}') ? t.body.replace('{servicii_extra}', '{servicii_extra}\n\n{total_oferta}') : t.body.includes('{tabel_pachete}') ? t.body.replace('{tabel_pachete}', '{tabel_pachete}\n\n{total_oferta}') : t.body; S.migr = Object.assign({}, S.migr, { total1115: true }); changed = true; }
     if (!(S.templates || []).some(x => x.id === 'primire')) { S.templates.unshift(clone(P.DEFAULT_SETTINGS.templates.find(x => x.id === 'primire'))); changed = true; }

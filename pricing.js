@@ -24,7 +24,7 @@
     pricing: { kmRate: 2.5, roundTrip: true, maxKm: 300, vatPayer: true, vatRate: 21, pricesIncludeVat: true, albumPrice: 300, advancePct: 30, payDays: 10 },
     costs: { staffCount: 2, staffRate: 60, setupHours: 1, menuCost: 250, fuelPerKm: 1, boothConsumables: 250, equipment: 100, albumCost: 0,
       incomeTax: 1, payFee: 0, invoiceFixed: 0 },
-    email: { fromEmail: 'bercescubi@gmail.com', fromName: 'WE WELCOME' },
+    email: { fromEmail: 'bercescubi@gmail.com', fromName: 'WE WELCOME', notify: 'wewelcome.business@gmail.com' },
     /* Servicii extra: apar pe pagina de ofertă ca opțiuni; prețul 0 = „preț la cerere” (nu se adună la total) */
     extras: [
       { id: 'litere', name: 'Litere volumetrice luminoase pentru decoruri spectaculoase și personalizate', desc: 'Litere mari, luminoase, pentru un decor spectaculos și fotografii de neuitat.', price: 0, cost: 0 },

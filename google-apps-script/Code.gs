@@ -241,6 +241,7 @@ function submit(data) {
   finally { lock.releaseLock(); }
   let ack = false;
   try { ack = autoAck_(row); } catch (e) { console.error('Emailul automat nu a plecat: ' + e); }
+  try { notifyNew_(row); } catch (e) { console.error('Notificarea pentru cererea nouă nu a plecat: ' + e); }
   return { ok: true, id: row.id, ack: ack };
 }
 /* Emailul automat „am primit cererea”: șablonul îl pregătește aplicația (setări → autoAck); aici completăm datele clientului. */
@@ -258,6 +259,37 @@ function autoAck_(row) {
   const r = sendEmail({ to: row.email, subject: put(a.subject), body: put(a.text), html: put(a.html, true), fromEmail: a.fromEmail, fromName: a.fromName,
     template: (a.name || 'Confirmare primire') + ' (automat)', id: row.id, attachments: a.attachments || [] });
   return !!(r && r.ok);
+}
+/* Notificare pentru echipă la fiecare cerere nouă: un email scurt către adresele din aplicație
+   (Șabloane → Expeditor și avans → „Anunță cererile noi la”). Pe telefon apare ca notificare din aplicația Gmail. */
+function notifyNew_(row) {
+  const s = getSettings() || {}, e = s.email || {};
+  const to = String(e.notify || '').split(/[,;\s]+/).map(x => x.trim()).filter(x => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x));
+  if (!to.length) return false;
+  const m = String(row.eventDate || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+  const day = m ? (+m[3]) + ' ' + LUNI_[+m[2] - 1] + ' ' + m[1] : (row.eventDate || '—');
+  const pk = (s.packages || []).find(p => p.id === row.package || p.name === row.package);
+  const xs = String(row.extras || '').split(',').map(x => x.split(':')[0].trim()).filter(String)
+    .map(id => ((s.extras || []).find(x => x.id === id) || { name: id }).name);
+  const place = [row.venue, row.city, row.county ? 'jud. ' + row.county : ''].filter(String).join(', ');
+  const lines = [
+    ['Nume', row.name], ['Telefon', row.phone], ['Email', row.email],
+    ['Eveniment', [row.eventType, day, row.startTime ? 'ora ' + row.startTime : ''].filter(String).join(' · ')],
+    ['Invitați', row.guests], ['Locație', place],
+    ['Pachet', (pk ? pk.name : row.package || '') + (String(row.album) === 'da' ? ' + album foto' : '')],
+    ['Servicii extra', xs.join(', ')], ['Mesaj', row.clientMessage]
+  ].filter(l => String(l[1] || '').trim());
+  const app = 'https://wewelcome.ro/app.html';
+  const text = 'Cerere nouă pe wewelcome.ro\n\n' + lines.map(l => l[0] + ': ' + l[1]).join('\n') + '\n\nDeschide în aplicație: ' + app;
+  const html = '<div style="font-family:Arial,sans-serif;font-size:15px;color:#3a1530;line-height:1.5">'
+    + '<p style="font-size:18px;margin:0 0 12px"><b>🔔 Cerere nouă pe wewelcome.ro</b></p>'
+    + '<table style="border-collapse:collapse">' + lines.map(l => '<tr><td style="padding:4px 14px 4px 0;color:#6a4e5e;vertical-align:top">' + esc_(l[0]) + '</td><td style="padding:4px 0"><b>'
+      + (l[0] === 'Telefon' ? '<a href="tel:' + esc_(String(l[1]).replace(/[^\d+]/g, '')) + '">' + esc_(l[1]) + '</a>' : esc_(l[1]).replace(/\n/g, '<br>')) + '</b></td></tr>').join('') + '</table>'
+    + '<p style="margin:18px 0 0"><a href="' + app + '" style="background:#5c2350;color:#f5e6c8;padding:10px 18px;border-radius:99px;text-decoration:none;font-weight:bold">Deschide în aplicație</a></p></div>';
+  const opts = { htmlBody: html, name: 'WE WELCOME · cereri' };
+  if (/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(row.email || ''))) opts.replyTo = row.email;
+  GmailApp.sendEmail(to.join(','), '🔔 Cerere nouă: ' + (row.name || 'client') + ' · ' + day, text, opts);
+  return true;
 }
 function listRows() {
   const sh = sheet_(); const n = sh.getLastRow() - 1;
